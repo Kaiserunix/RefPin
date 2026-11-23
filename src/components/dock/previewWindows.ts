@@ -1,5 +1,3 @@
-import type { PaperAsset } from '../../types/paper';
-
 export interface PreviewFrame {
   left: number;
   top: number;
@@ -16,6 +14,9 @@ interface HostSize {
   innerWidth: number;
   innerHeight: number;
 }
+
+export type PreviewBounds = 'titlebar' | 'viewport';
+export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 export const PREVIEW_MIN_WIDTH = 280;
 export const PREVIEW_MIN_HEIGHT = 200;
@@ -43,7 +44,7 @@ function fallbackSize(host: HostSize) {
  * 按截图的长宽比计算浮窗默认大小：在视口 60%×75% 的范围内尽量放大图片，
  * 再加上标题栏与内边距；多个浮窗依次错开。
  */
-export function fitPreviewFrame(image: ImageSize | null, host: HostSize, cascade = 0): PreviewFrame {
+export function fitPreviewFrame(image: ImageSize | null, host: HostSize, cascade = 0, bounds: PreviewBounds = 'titlebar'): PreviewFrame {
   let { width, height } = fallbackSize(host);
   if (image && image.width > 0 && image.height > 0) {
     const maxWidth = Math.min(host.innerWidth - PREVIEW_MARGIN * 2, Math.max(PREVIEW_MIN_WIDTH, Math.round(host.innerWidth * 0.6)), 960);
@@ -62,16 +63,53 @@ export function fitPreviewFrame(image: ImageSize | null, host: HostSize, cascade
     top: Math.round((host.innerHeight - height) / 2) + offset,
     width,
     height,
-  }, host);
+  }, host, bounds);
 }
 
-/** 保证浮窗不超出视口，并始终留出可拖回的标题栏。 */
-export function clampPreviewFrame(frame: PreviewFrame, host: HostSize, visibleGrab = 80): PreviewFrame {
-  const width = Math.min(Math.max(PREVIEW_MIN_WIDTH, frame.width), host.innerWidth - PREVIEW_MARGIN * 2);
-  const height = Math.min(Math.max(PREVIEW_MIN_HEIGHT, frame.height), host.innerHeight - PREVIEW_MARGIN * 2);
+/** 阅读器允许只露出标题栏；侧栏和网页浮层需要整个窗口可见。 */
+export function clampPreviewFrame(frame: PreviewFrame, host: HostSize, bounds: PreviewBounds = 'titlebar'): PreviewFrame {
+  const marginX = Math.min(PREVIEW_MARGIN, host.innerWidth / 2);
+  const marginY = Math.min(PREVIEW_MARGIN, host.innerHeight / 2);
+  const width = Math.min(Math.max(PREVIEW_MIN_WIDTH, frame.width), host.innerWidth - marginX * 2);
+  const height = Math.min(Math.max(PREVIEW_MIN_HEIGHT, frame.height), host.innerHeight - marginY * 2);
+  if (bounds === 'viewport') {
+    return {
+      left: Math.min(Math.max(frame.left, marginX), host.innerWidth - marginX - width),
+      top: Math.min(Math.max(frame.top, marginY), host.innerHeight - marginY - height),
+      width, height,
+    };
+  }
+  const visibleGrab = 80;
   const left = Math.min(Math.max(frame.left, visibleGrab - width), host.innerWidth - visibleGrab);
   const top = Math.min(Math.max(frame.top, PREVIEW_MARGIN), host.innerHeight - 48);
   return { left, top, width, height };
+}
+
+export function dragPreviewFrame(
+  start: PreviewFrame, kind: 'move' | ResizeEdge, dx: number, dy: number, host: HostSize, bounds: PreviewBounds,
+): PreviewFrame {
+  if (kind === 'move') {
+    return clampPreviewFrame({ ...start, left: start.left + dx, top: start.top + dy }, host, bounds);
+  }
+  let { left, top, width, height } = start;
+  if (kind.includes('e')) width += dx;
+  if (kind.includes('s')) height += dy;
+  if (kind.includes('w')) {
+    if (bounds === 'viewport') dx = Math.max(dx, PREVIEW_MARGIN - left);
+    width = Math.max(PREVIEW_MIN_WIDTH, width - dx);
+    left += start.width - width;
+  }
+  if (kind.includes('n')) {
+    if (bounds === 'viewport') dy = Math.max(dy, PREVIEW_MARGIN - top);
+    height = Math.max(PREVIEW_MIN_HEIGHT, height - dy);
+    top += start.height - height;
+  }
+  left = Math.max(PREVIEW_MARGIN, left);
+  top = Math.max(PREVIEW_MARGIN, top);
+  width = Math.max(PREVIEW_MIN_WIDTH, Math.min(width, host.innerWidth - PREVIEW_MARGIN - left));
+  height = Math.max(PREVIEW_MIN_HEIGHT, Math.min(height, host.innerHeight - PREVIEW_MARGIN - top));
+  const frame = { left, top, width, height };
+  return bounds === 'viewport' ? clampPreviewFrame(frame, host, bounds) : frame;
 }
 
 /** 读出图片的实际像素尺寸；读不到时返回 null，浮窗退回默认大小。 */
@@ -92,28 +130,20 @@ export function loadImageSize(url: string | undefined, timeoutMs = 1500): Promis
   });
 }
 
-export interface PreviewWindow {
-  id: string;
-  asset: PaperAsset;
-  /** 从钉板打开的浮窗跟随钉板显示在弹出的小窗里。 */
-  fromDock: boolean;
-  frame: PreviewFrame;
-}
-
 /** 列表顺序即叠放顺序，最后一个在最前面。 */
-export function focusPreview(list: PreviewWindow[], id: string): PreviewWindow[] {
+export function focusPreview<T extends { id: string }>(list: T[], id: string): T[] {
   const index = list.findIndex(item => item.id === id);
   if (index < 0 || index === list.length - 1) return list;
   return [...list.slice(0, index), ...list.slice(index + 1), list[index]];
 }
 
-export function openPreview(list: PreviewWindow[], next: PreviewWindow, max = MAX_PREVIEW_WINDOWS): PreviewWindow[] {
+export function openPreview<T extends { id: string }>(list: T[], next: T, max = MAX_PREVIEW_WINDOWS, oldestId = list[0]?.id): T[] {
   if (list.some(item => item.id === next.id)) return focusPreview(list, next.id);
-  const appended = [...list, next];
-  return appended.length > max ? appended.slice(appended.length - max) : appended;
+  const retained = list.length >= max ? closePreview(list, oldestId) : list;
+  return [...retained, next];
 }
 
-export function closePreview(list: PreviewWindow[], id: string): PreviewWindow[] {
+export function closePreview<T extends { id: string }>(list: T[], id: string): T[] {
   return list.filter(item => item.id !== id);
 }
 

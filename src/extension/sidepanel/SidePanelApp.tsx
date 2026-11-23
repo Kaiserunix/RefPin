@@ -45,8 +45,8 @@ import clsx from 'clsx';
 import { loadPdfDocument } from '../../engine/pdfLoader';
 import { parsePaper } from '../../engine/parsePaper';
 import { recropPageRegion } from '../../engine/assetExtractor';
-import { LightboxModal } from '../../components/dock/LightboxModal';
-import type { NormalizedRect, PaperAsset } from '../../types/paper';
+import { usePreviewWindows } from '../../components/dock/usePreviewWindows';
+import type { NormalizedRect } from '../../types/paper';
 import {
   DEFAULT_TRANSLATE_CONFIG,
   STORAGE_KEY_PENDING_PIN,
@@ -149,7 +149,8 @@ export function SidePanelApp() {
   const [highlightedPinId, setHighlightedPinId] = useState<string | null>(null);
   const [editingPinId, setEditingPinId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
-  const [lightboxAsset, setLightboxAsset] = useState<PaperAsset | null>(null);
+  const { openPreviewWindow, clearPreviews, windows: previewWindows } = usePreviewWindows({ bounds: 'viewport' });
+  useEffect(clearPreviews, [docKey, clearPreviews]);
   const [snipScreenshot, setSnipScreenshot] = useState<string | null>(null);
   const [toast, setToast] = useState<{ notice: DisplayMessage; action?: { label: DisplayMessage; run: () => void } } | null>(null);
   const [consentMode, setConsentMode] = useState<Exclude<TranslateDisplayMode, 'off'> | null>(null);
@@ -804,10 +805,10 @@ export function SidePanelApp() {
     await parsePdfBuffer(buffer, file.name, requestId);
   };
 
-  const openLightbox = (title: string, caption: string, imageUrl?: string, pageNumber?: number) => {
+  const openLightbox = (id: string, title: string, caption: string, imageUrl?: string, pageNumber?: number) => {
     if (!imageUrl) return;
-    setLightboxAsset({
-      key: `lb:${title}`,
+    void openPreviewWindow({
+      key: id,
       kind: 'figure',
       label: title,
       caption,
@@ -1466,6 +1467,7 @@ export function SidePanelApp() {
                         <div
                           onClick={() =>
                             openLightbox(
+                              item.id,
                               pinTitle(item),
                               item.subtitle || '',
                               item.imageUrl,
@@ -1767,6 +1769,7 @@ export function SidePanelApp() {
                     <div
                       onClick={() =>
                         openLightbox(
+                          asset.key,
                           asset.label,
                           asset.caption,
                           asset.imageUrl,
@@ -1884,8 +1887,7 @@ export function SidePanelApp() {
         onPin={item => addPinForDoc(docKey, item)} onOpenReader={() => launchReader()}
         onExport={exportNotes} onClose={() => setPaletteOpen(false)} />}
 
-      {/* 高清放大灯箱 */}
-      <LightboxModal asset={lightboxAsset} onClose={() => setLightboxAsset(null)} />
+      {previewWindows}
 
       {/* 原生 PDF 画面框选模态层 */}
       {snipScreenshot && (

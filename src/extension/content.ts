@@ -18,6 +18,7 @@ import type {
 } from './protocol';
 
 import { mountAcademicBadge } from './academicBadge';
+import { createPagePreviewWindows } from './pagePreviewWindows';
 import { installWebBridge } from './pdfBridge';
 import { inspectTabUrl } from './urlRules';
 
@@ -31,7 +32,7 @@ let isActivated = false;
 let shadowRoot: ShadowRoot | null = null;
 let peekEl: HTMLDivElement | null = null;
 let returnEl: HTMLDivElement | null = null;
-let lightboxEl: HTMLDivElement | null = null;
+let pagePreviews: ReturnType<typeof createPagePreviewWindows> | null = null;
 let toastEl: HTMLDivElement | null = null;
 let snipEl: HTMLDivElement | null = null;
 
@@ -106,7 +107,8 @@ function injectHostStyles(): void {
 }
 
 function ensureShadowUi(): ShadowRoot {
-  if (shadowRoot && document.getElementById(UI_HOST_ID)) return shadowRoot;
+  if (shadowRoot?.host.isConnected) return shadowRoot;
+  pagePreviews?.clear();
 
   const host = document.createElement('div');
   host.id = UI_HOST_ID;
@@ -327,42 +329,68 @@ function ensureShadowUi(): ShadowRoot {
       cursor: pointer;
       font-size: 12px;
     }
-    .lightbox {
+    .lightbox-layer {
       position: fixed;
       inset: 0;
+      pointer-events: none;
+    }
+    .lightbox-window {
+      position: absolute;
       pointer-events: auto;
-      background: rgba(28, 25, 23, 0.78);
-      backdrop-filter: blur(4px);
-      display: none;
+      display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 28px;
-    }
-    .lightbox-card {
       background: #FFFFFF;
-      border-radius: 14px;
-      max-width: 90vw;
-      max-height: 86vh;
-      overflow: auto;
-      padding: 14px;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
-      text-align: center;
+      color: #1C1917;
+      border: 1px solid #A8A29E;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 12px 36px rgba(28, 25, 23, 0.24), 0 2px 6px rgba(28, 25, 23, 0.15);
     }
+    .lightbox-titlebar {
+      display: flex;
+      flex: 0 0 40px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 8px 0 12px;
+      background: #FAFAF9;
+      border-bottom: 1px solid #D6D3D1;
+      cursor: move;
+      touch-action: none;
+      user-select: none;
+      font-size: 13px;
+    }
+    .lightbox-titlebar strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .lightbox-titlebar button {
+      flex: none; width: 28px; height: 28px; padding: 0;
+      border: 0; border-radius: 6px; background: transparent; color: inherit;
+      font-size: 20px; cursor: pointer;
+    }
+    .lightbox-titlebar button:hover, .lightbox-titlebar button:focus-visible { background: #FEF3C7; color: #1C1917; }
     .lightbox-img {
-      max-width: 84vw;
-      max-height: 70vh;
+      flex: 1; min-height: 0; width: 100%; padding: 12px;
       object-fit: contain;
-      display: block;
-      margin: 0 auto;
     }
     .lightbox-cap {
-      margin-top: 10px;
+      max-height: 30%; overflow: auto; padding: 0 12px 8px;
       font-size: 12px;
-      color: #57534E;
-      max-width: 760px;
-      line-height: 1.5;
-      text-align: left;
+      line-height: 1.5; overflow-wrap: anywhere;
+    }
+    .lightbox-cap:empty { display: none; }
+    .lightbox-window [data-edge] { position: absolute; touch-action: none; user-select: none; }
+    [data-edge="n"], [data-edge="s"] { left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+    [data-edge="e"], [data-edge="w"] { top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+    [data-edge^="n"] { top: 0; } [data-edge^="s"] { bottom: 0; }
+    [data-edge$="w"] { left: 0; } [data-edge$="e"] { right: 0; }
+    [data-edge="ne"], [data-edge="sw"] { width: 14px; height: 14px; cursor: nesw-resize; }
+    [data-edge="nw"], [data-edge="se"] { width: 14px; height: 14px; cursor: nwse-resize; }
+    [data-edge="se"]::after {
+      content: ''; position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px;
+      border-right: 2px solid #A8A29E; border-bottom: 2px solid #A8A29E; border-bottom-right-radius: 2px;
+    }
+    @media (prefers-color-scheme: dark) {
+      .lightbox-window { background: #292524; color: #FAFAF9; border-color: #78716C; }
+      .lightbox-titlebar { background: #1C1917; border-color: #57534E; }
     }
     .toast {
       position: fixed;
@@ -435,13 +463,9 @@ function ensureShadowUi(): ShadowRoot {
     if (returnEl) returnEl.style.display = 'none';
   });
 
-  lightboxEl = document.createElement('div');
-  lightboxEl.className = 'lightbox';
-  lightboxEl.addEventListener('click', (e) => {
-    if (e.target === lightboxEl && lightboxEl) {
-      lightboxEl.style.display = 'none';
-    }
-  });
+  const previewLayer = document.createElement('div');
+  previewLayer.className = 'lightbox-layer';
+  pagePreviews = createPagePreviewWindows(previewLayer);
 
   toastEl = document.createElement('div');
   toastEl.className = 'toast';
@@ -449,7 +473,7 @@ function ensureShadowUi(): ShadowRoot {
   snipEl = document.createElement('div');
   snipEl.className = 'snip-overlay';
 
-  shadowRoot.append(style, peekEl, returnEl, lightboxEl, toastEl, snipEl);
+  shadowRoot.append(style, peekEl, returnEl, previewLayer, toastEl, snipEl);
   document.documentElement.appendChild(host);
   return shadowRoot;
 }
@@ -493,18 +517,6 @@ function jumpToAnchor(anchorId: string | undefined): void {
 
   ensureShadowUi();
   if (returnEl) returnEl.style.display = 'inline-flex';
-}
-
-function openInPageLightbox(imageUrl: string, caption: string): void {
-  ensureShadowUi();
-  if (!lightboxEl) return;
-  lightboxEl.innerHTML = `
-    <div class="lightbox-card">
-      <img class="lightbox-img" src="${escapeHtml(imageUrl)}" alt="" />
-      <div class="lightbox-cap">${escapeHtml(caption)}</div>
-    </div>
-  `;
-  lightboxEl.style.display = 'flex';
 }
 
 function pinAssetToSidePanel(asset: CompanionAsset): void {
@@ -624,7 +636,7 @@ function renderPeekCard(): void {
 
     peekEl.querySelectorAll('[data-action="zoom"]').forEach((el) => {
       el.addEventListener('click', () => {
-        if (asset.imageUrl) openInPageLightbox(asset.imageUrl, asset.caption);
+        if (asset.imageUrl && isActivated && chrome.runtime?.id) pagePreviews?.open(asset.imageUrl, asset.label, asset.caption);
       });
     });
     peekEl.querySelector('[data-action="jump"]')?.addEventListener('click', () => {
@@ -690,6 +702,7 @@ function bindInteractiveCitation(el: HTMLElement, binding: CitationBinding): voi
   el.classList.add('refpin-cite-mark');
 
   el.addEventListener('mouseenter', () => {
+    if (!isActivated || !chrome.runtime?.id) return;
     if (closeTimer) {
       window.clearTimeout(closeTimer);
       closeTimer = null;
@@ -887,6 +900,8 @@ function updatePaperBadge() {
   paperAddress = address;
   hideAcademicBadge();
   isActivated = false;
+  pagePreviews?.clear();
+  hidePeekImmediately();
   parsedPaper = null;
   hideAcademicBadge = mountAcademicBadge(() => runExtraction(true));
   // Metadata-only publishers retain their existing local citation previews.
@@ -1212,8 +1227,7 @@ async function startPageTranslation(
 // 快捷键：Esc 收起浮窗/灯箱；Alt+S 在已激活论文页触发自由框选
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    hidePeekImmediately();
-    if (lightboxEl) lightboxEl.style.display = 'none';
+    if (!pagePreviews?.closeTop()) hidePeekImmediately();
     return;
   }
   if (event.altKey && (event.key === 's' || event.key === 'S') && isActivated) {
@@ -1274,6 +1288,7 @@ subscribeLocale(() => {
   const back = returnEl?.querySelector('.return-btn');
   if (back) back.textContent = t('reader.return');
   returnEl?.querySelector('.return-close')?.setAttribute('aria-label', t('common.close'));
+  shadowRoot.querySelectorAll('.lightbox-titlebar button').forEach(button => button.setAttribute('aria-label', t('common.close')));
   const hint = snipEl?.querySelector('.snip-hint');
   if (hint) hint.textContent = t('snip.hud');
   if (toastEl && toastMessage) toastEl.textContent = toastMessage();

@@ -5,8 +5,64 @@ import { expect, it, vi } from 'vitest';
 import { extractDomPaper } from '../domPaperParser';
 import { SidePanelApp } from '../sidepanel/SidePanelApp';
 import { useReaderStore } from '../../store/useReaderStore';
+import * as frames from '../../components/dock/previewWindows';
 
 vi.mock('../../engine/pdfLoader', () => ({ loadPdfDocument: vi.fn() }));
+
+it('窄侧栏中同名卡片分别开窗，同一卡片置顶，Esc 只关闭最上面一个', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('innerWidth', 310);
+  vi.stubGlobal('innerHeight', 580);
+  const size = vi.spyOn(frames, 'loadImageSize').mockResolvedValue({ width: 600, height: 200 });
+  const payload = {
+    ...extractDomPaper(true).payload, title: 'Paper', isAcademicPage: true,
+    assets: Array.from({ length: frames.MAX_PREVIEW_WINDOWS + 1 }, (_, i) => ({
+      key: 'fig-' + i, label: 'Same title', caption: 'Caption ' + i,
+      kind: 'figure', source: 'dom', imageUrl: '/image-' + i + '.png',
+    })),
+  };
+  const tab = { id: 3, windowId: 1, active: true, url: 'https://arxiv.org/html/1706.03762' };
+  const listeners = { addListener: vi.fn(), removeListener: vi.fn() };
+  vi.stubGlobal('chrome', {
+    tabs: { query: async () => [tab], sendMessage: async () => ({ ok: true, payload }),
+      onActivated: listeners, onUpdated: listeners },
+    runtime: { getURL: (path: string) => 'chrome-extension://refpin/' + path, onMessage: listeners },
+    storage: { local: { get: async () => ({}) }, session: { get: async () => ({}) } },
+  });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const windows = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')]
+    .sort((a, b) => +a.style.zIndex - +b.style.zIndex);
+  const click = (el: HTMLElement) => act(async () => el.click());
+  try {
+    await act(async () => root.render(createElement(SidePanelApp)));
+    const cards = container.querySelectorAll<HTMLImageElement>('img[alt="Same title"]');
+    await click(cards[0]);
+    await click(cards[1]);
+    const [first, second] = windows();
+    expect(first.querySelector('img')!.src).not.toBe(second.querySelector('img')!.src);
+    expect(first.style.top).not.toBe(second.style.top);
+    await click(cards[0]);
+    expect(windows()).toEqual([second, first]);
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(windows()).toEqual([second]);
+    for (const card of cards) await click(card);
+    expect(windows()).toHaveLength(frames.MAX_PREVIEW_WINDOWS);
+    for (const el of windows()) {
+      const left = parseFloat(el.style.left), top = parseFloat(el.style.top);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(left + parseFloat(el.style.width)).toBeLessThanOrEqual(window.innerWidth);
+      expect(top + parseFloat(el.style.height)).toBeLessThanOrEqual(window.innerHeight);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    size.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 it('navigates and exports an HTML paper in the companion, with enrichment off by default', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

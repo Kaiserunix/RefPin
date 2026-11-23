@@ -26,16 +26,7 @@ import { ExplanationProvider } from './components/peek/ExplanationPanel';
 import { HighlightEditor, type MenuPoint } from './components/peek/HighlightEditor';
 import { PinDock } from './components/dock/PinDock';
 import { useDockPopout } from './components/dock/useDockPopout';
-import { LightboxModal } from './components/dock/LightboxModal';
-import {
-  closePreview,
-  fitPreviewFrame,
-  focusPreview,
-  lastIndexWhere,
-  loadImageSize,
-  openPreview,
-  type PreviewWindow,
-} from './components/dock/previewWindows';
+import { usePreviewWindows } from './components/dock/usePreviewWindows';
 import { AssetDrawer } from './components/drawer/AssetDrawer';
 import { PdfViewer, type PdfViewerHandle } from './components/pdf/PdfViewer';
 import { loadReaderPdf } from './engine/pdfLoader';
@@ -192,8 +183,6 @@ export default function App() {
   const [recent, setRecent] = useState<PaperArchive[]>([]);
   const [hoverTrigger, setHoverTrigger] = useState<PeekTrigger | null>(null);
   const [fallbackPreview, setFallbackPreview] = useState<FallbackPreviewState | null>(null);
-  // 放大浮窗可以同时开多个，数组顺序即叠放顺序（最后一个在最前面）。
-  const [previews, setPreviews] = useState<PreviewWindow[]>([]);
   const [highlightedPinId, setHighlightedPinId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ notice: DisplayMessage; action?: { label: DisplayMessage; run: () => void } } | null>(null);
 
@@ -267,21 +256,8 @@ export default function App() {
   }, []);
 
   const { popoutWindow, openPopout } = useDockPopout(pdfDoc, showToast);
-  const popoutRef = useRef(popoutWindow);
-  popoutRef.current = popoutWindow;
-
-  /** 打开放大浮窗：先读出截图尺寸，按比例算好默认大小；已打开的同一张图只提到最前面。 */
-  const openPreviewWindow = useCallback(async (asset: PaperAsset, fromDock: boolean) => {
-    setPreviews(list => focusPreview(list, asset.key));
-    const size = await loadImageSize(asset.imageUrl);
-    setPreviews(list => {
-      if (list.some(item => item.id === asset.key)) return focusPreview(list, asset.key);
-      const popout = popoutRef.current;
-      const host = fromDock && popout ? popout : window;
-      const cascade = list.filter(item => (item.fromDock && popout ? popout : window) === host).length;
-      return openPreview(list, { id: asset.key, asset, fromDock, frame: fitPreviewFrame(size, host, cascade) });
-    });
-  }, []);
+  const { openPreviewWindow, clearPreviews, closeTopPreview, windows: previewWindows } =
+    usePreviewWindows({ popoutWindow, mainHandlesEscape: true });
 
   const handleClearPins = useCallback(() => {
     const store = useReaderStore.getState();
@@ -374,7 +350,7 @@ export default function App() {
       setInitialPage(startPage);
       setHoverTrigger(null);
       setFallbackPreview(null);
-      setPreviews([]);
+      clearPreviews();
       activePeekIdRef.current = null;
       nativePreviewCacheRef.current.clear();
 
@@ -454,7 +430,7 @@ export default function App() {
         }
       }
     },
-    [flushArchive, closeSearch],
+    [flushArchive, closeSearch, clearPreviews],
   );
 
   useEffect(() => {
@@ -525,11 +501,11 @@ export default function App() {
     setAnnotation(null);
     setHoverTrigger(null);
     setFallbackPreview(null);
-    setPreviews([]);
+    clearPreviews();
     activePeekIdRef.current = null;
     nativePreviewCacheRef.current.clear();
     useReaderStore.getState().resetPaper();
-  }, [closeSearch]);
+  }, [closeSearch, clearPreviews]);
 
   const handleReset = useCallback(() => {
     void flushArchive();
@@ -834,11 +810,7 @@ export default function App() {
       if (event.key === 'Escape') {
         closeSearch();
         // 只关闭主窗口里最前面的一个浮窗；钉板小窗里的浮窗由小窗自己响应 Esc。
-        setPreviews(list => {
-          const popout = popoutRef.current;
-          const index = lastIndexWhere(list, item => !(item.fromDock && popout));
-          return index < 0 ? list : closePreview(list, list[index].id);
-        });
+        closeTopPreview();
         setHoverTrigger(null);
         translation.setSettingsOpen(false);
         if (useReaderStore.getState().snipMode) {
@@ -896,7 +868,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bootingName, backupAction, paletteOpen, shortcutsOpen, toggleSearch, closeSearch, navigateHistory, translation]);
+  }, [bootingName, backupAction, paletteOpen, shortcutsOpen, toggleSearch, closeSearch, closeTopPreview, navigateHistory, translation]);
 
   const assetsList = useMemo(
     () =>
@@ -1166,22 +1138,7 @@ export default function App() {
       />
 
       {coach && <OnboardingCoach run={coach} dockWindow={popoutWindow} />}
-      {previews.map((item, index) => {
-        const host = item.fromDock && popoutWindow ? popoutWindow : window;
-        const topOnHost = lastIndexWhere(previews, other => (other.fromDock && popoutWindow ? popoutWindow : window) === host) === index;
-        return (
-          <LightboxModal
-            key={item.id}
-            asset={item.asset}
-            hostWindow={host}
-            initialFrame={item.frame}
-            zIndex={60 + index}
-            onFocus={() => setPreviews(list => focusPreview(list, item.id))}
-            closeOnEscape={host !== window && topOnHost}
-            onClose={() => setPreviews(list => closePreview(list, item.id))}
-          />
-        );
-      })}
+      {previewWindows}
       {palette}
       {backupDialog}
       {shortcutsOpen && <ShortcutHelp onClose={() => setShortcutsOpen(false)} />}

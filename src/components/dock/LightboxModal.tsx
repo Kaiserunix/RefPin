@@ -6,13 +6,13 @@ import { GripHorizontal, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import clsx from 'clsx';
 import type { PaperAsset } from '../../types/paper';
 import {
-  PREVIEW_MARGIN as MARGIN,
-  PREVIEW_MIN_HEIGHT as MIN_HEIGHT,
-  PREVIEW_MIN_WIDTH as MIN_WIDTH,
   clampPreviewFrame,
+  dragPreviewFrame,
   fitPreviewFrame,
   type ImageSize,
+  type PreviewBounds,
   type PreviewFrame as Frame,
+  type ResizeEdge,
 } from './previewWindows';
 
 interface LightboxModalProps {
@@ -21,16 +21,13 @@ interface LightboxModalProps {
   onClose: () => void;
   /** 打开时的位置和大小；省略时等图片加载后按截图比例自动计算。 */
   initialFrame?: Frame;
+  bounds?: PreviewBounds;
   zIndex?: number;
   /** 按下浮窗任意位置时调用，用于把它提到最前面。 */
   onFocus?: () => void;
   /** 是否由浮窗自己响应 Esc；多个浮窗时只让最前面的那个响应。 */
   closeOnEscape?: boolean;
 }
-
-type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
-
-const clampFrame = (frame: Frame, host: Window) => clampPreviewFrame(frame, host);
 
 const EDGE_CLASSES: Record<ResizeEdge, string> = {
   n: 'inset-x-3 -top-1 h-2 cursor-ns-resize',
@@ -52,6 +49,7 @@ export function LightboxModal({
   onClose,
   hostWindow = window,
   initialFrame,
+  bounds = 'titlebar',
   zIndex = 60,
   onFocus,
   closeOnEscape = true,
@@ -59,7 +57,7 @@ export function LightboxModal({
   const { filter, colorToggle } = usePreviewColor(asset?.key);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [frame, setFrame] = useState<Frame>(() => clampFrame(initialFrame ?? fitPreviewFrame(null, hostWindow), hostWindow));
+  const [frame, setFrame] = useState<Frame>(() => clampPreviewFrame(initialFrame ?? fitPreviewFrame(null, hostWindow), hostWindow, bounds));
   const imageSize = useRef<ImageSize | null>(null);
   /** 用户拖动或缩放过之后，不再自动按图片比例调整。 */
   const adjusted = useRef(false);
@@ -75,28 +73,28 @@ export function LightboxModal({
     setOffset({ x: 0, y: 0 });
     imageSize.current = null;
     adjusted.current = Boolean(initialFrame);
-    setFrame(clampFrame(initialFrame ?? fitPreviewFrame(null, hostWindow), hostWindow));
+    setFrame(clampPreviewFrame(initialFrame ?? fitPreviewFrame(null, hostWindow), hostWindow, bounds));
     // initialFrame 只在打开时生效，之后由用户拖动决定。
   }, [assetKey, assetUrl]);
 
   // 钉板小窗关闭后浮窗会回到主窗口，按新窗口尺寸重新夹紧。
   useLayoutEffect(() => {
-    setFrame(current => clampFrame(current, hostWindow));
-  }, [hostWindow]);
+    setFrame(current => clampPreviewFrame(current, hostWindow, bounds));
+  }, [hostWindow, bounds]);
 
   useEffect(() => {
     if (!asset) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
-    const onResize = () => setFrame((current) => clampFrame(current, hostWindow));
+    const onResize = () => setFrame((current) => clampPreviewFrame(current, hostWindow, bounds));
     if (closeOnEscape) hostWindow.addEventListener('keydown', onKey);
     hostWindow.addEventListener('resize', onResize);
     return () => {
       hostWindow.removeEventListener('keydown', onKey);
       hostWindow.removeEventListener('resize', onResize);
     };
-  }, [asset, onClose, hostWindow, closeOnEscape]);
+  }, [asset, onClose, hostWindow, closeOnEscape, bounds]);
 
   if (!asset) return null;
 
@@ -120,25 +118,7 @@ export function LightboxModal({
     if (!g || g.pointerId !== event.pointerId) return;
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
-    const s = g.start;
-    if (g.kind === 'move') {
-      setFrame(clampFrame({ ...s, left: s.left + dx, top: s.top + dy }, hostWindow));
-      return;
-    }
-    let { left, top, width, height } = s;
-    if (g.kind.includes('e')) width = s.width + dx;
-    if (g.kind.includes('s')) height = s.height + dy;
-    if (g.kind.includes('w')) {
-      width = Math.max(MIN_WIDTH, s.width - dx);
-      left = s.left + s.width - width;
-    }
-    if (g.kind.includes('n')) {
-      height = Math.max(MIN_HEIGHT, s.height - dy);
-      top = s.top + s.height - height;
-    }
-    width = Math.max(MIN_WIDTH, Math.min(width, hostWindow.innerWidth - MARGIN - Math.max(left, MARGIN)));
-    height = Math.max(MIN_HEIGHT, Math.min(height, hostWindow.innerHeight - MARGIN - Math.max(top, MARGIN)));
-    setFrame({ left: Math.max(MARGIN, left), top: Math.max(MARGIN, top), width, height });
+    setFrame(dragPreviewFrame(g.start, g.kind, dx, dy, hostWindow, bounds));
   };
 
   const endGesture = (event: ReactPointerEvent<HTMLElement>) => {
@@ -170,12 +150,15 @@ export function LightboxModal({
       )}
     >
       <div
-        className="flex h-10 shrink-0 touch-none cursor-move items-center gap-2 rounded-t-xl border-b border-paper-border bg-paper-bg/60 pl-3 pr-1.5"
+        className={clsx(
+          'flex shrink-0 touch-none cursor-move items-center rounded-t-xl border-b border-paper-border bg-paper-bg/60 pl-3 pr-1.5',
+          bounds === 'viewport' ? 'min-h-10 flex-wrap gap-x-1 gap-y-0 py-1' : 'h-10 gap-2',
+        )}
         onPointerDown={startGesture('move')}
         onDoubleClick={(event) => {
           if ((event.target as HTMLElement).closest('button')) return;
           // 双击标题栏：恢复为贴合截图比例的默认大小。
-          setFrame(fitPreviewFrame(imageSize.current, hostWindow));
+          setFrame(fitPreviewFrame(imageSize.current, hostWindow, 0, bounds));
         }}
         title={t('lightbox.help')}
         {...gestureHandlers}
@@ -262,10 +245,10 @@ export function LightboxModal({
             const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
             if (!width || !height) return;
             imageSize.current = { width, height };
-            // 没有预先算好尺寸时（如扩展侧栏），图片加载后按比例调整一次。
+            // 没有预先算好尺寸时，图片加载后按比例调整一次。
             if (!adjusted.current) {
               adjusted.current = true;
-              setFrame(fitPreviewFrame(imageSize.current, hostWindow));
+              setFrame(fitPreviewFrame(imageSize.current, hostWindow, 0, bounds));
             }
           }}
           className="max-h-full max-w-full select-none rounded-md bg-paper-card shadow-paper transition-transform duration-150"
