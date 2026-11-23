@@ -46,3 +46,29 @@ it('leaves ordinary pages untouched until explicitly scanned', () => {
   expect(document.querySelector('[data-refpin-anchor]')).toBeNull();
   expect(extractDomPaper(true).payload.outline).toHaveLength(1);
 });
+
+it('按 LaTeXML 的 bibblock 读取作者和标题，术语上下文里的公式只保留 LaTeX', () => {
+  document.body.innerHTML = `<article class="ltx_document">
+    <section><h2>1 Data</h2>
+      <p id="wsj">We trained on the Wall Street Journal (WSJ) portion with <math alttext="d_{model}=1024">
+        <semantics><mrow><msub><mi>d</mi><mtext>model</mtext></msub><mo>=</mo><mn>1024</mn></mrow>
+        <annotation encoding="application/x-tex">d_{model}=1024</annotation></semantics></math> units.</p>
+      <p>See <a href="#bib.bib3">[3]</a> and <a href="#bib.bib4">[4]</a>.</p>
+    </section>
+    <section class="ltx_bibliography"><ul>
+      <li id="bib.bib3" class="ltx_bibitem"><span class="ltx_tag ltx_tag_bibitem">[3]</span>
+        <span class="ltx_bibblock">Denny Britz, Anna Goldie, Minh-Thang Luong, and Quoc V. Le.</span>
+        <span class="ltx_bibblock">Massive exploration of neural machine translation architectures.</span>
+        <span class="ltx_bibblock"><em>CoRR</em>, abs/1703.03906, 2017.</span></li>
+      <li id="bib.bib4" class="ltx_bibitem">[4] Ashish Vaswani and Quoc V. Le. Plain reference title. In Proc. 2017.</li>
+    </ul></section></article>`;
+  const { references, glossaryMap } = extractDomPaper(true).payload;
+  const byIndex = Object.fromEntries(references.map(ref => [ref.index, ref]));
+  expect(byIndex[3]).toMatchObject({
+    title: 'Massive exploration of neural machine translation architectures',
+    authors: 'Denny Britz, Anna Goldie, Minh-Thang Luong, and Quoc V. Le', year: '2017',
+  });
+  expect(byIndex[4]).toMatchObject({ title: 'Plain reference title', authors: 'Ashish Vaswani and Quoc V. Le' });
+  expect(glossaryMap.WSJ.contextSentence).toContain('d_{model}=1024');
+  expect(glossaryMap.WSJ.contextSentence).not.toMatch(/model\s*=\s*1024\s*d_/);
+});

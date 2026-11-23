@@ -38,10 +38,6 @@ export function ReferenceDetails({ reference, deferUntilVisible = false }: { ref
     return () => clearTimeout(timer);
   }, [copied]);
   return <div ref={card} className="mt-2 space-y-2 border-t border-paper-border pt-2 text-xs">
-    <label className="flex cursor-pointer items-center gap-1.5 text-paper-muted">
-      <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}
-        className="accent-paper-gold" />{t('scholar.toggle')}
-    </label>
     {enabled && metadata && <div className="flex flex-wrap items-center gap-1.5 text-paper-muted">
       {metadata.citedByCount !== undefined && <span className="rounded-full bg-paper-goldbg px-2 py-0.5 text-paper-goldtext">
         {t('scholar.cited', { count: metadata.citedByCount })}</span>}
@@ -52,11 +48,18 @@ export function ReferenceDetails({ reference, deferUntilVisible = false }: { ref
         {t('scholar.abstract')}<span className="mt-1 line-clamp-3 group-open/abstract:hidden">{metadata.abstractText}</span>
       </summary><p className="mt-1 leading-relaxed">{metadata.abstractText}</p></details>}
     </div>}
-    <button type="button" className="rounded border border-paper-border bg-paper-card px-2 py-1 text-paper-ink hover:bg-paper-goldbg"
-      onClick={async event => {
-        const host = event.currentTarget.ownerDocument.defaultView ?? window;
-        try { await host.navigator.clipboard.writeText(metadata?.bibtex || buildFallbackBibtex(reference)); setCopied('done'); }
-        catch { setCopied('failed'); }
-      }}>{t(copied === 'done' ? 'common.copied' : copied === 'failed' ? 'notes.copyFailed' : 'reference.copyBibtex')}</button>
+    {/* 复制和联网补全放在同一行，文献列表里每张卡片少占一行。 */}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <button type="button" className="rounded border border-paper-border bg-paper-card px-2 py-1 text-paper-ink hover:bg-paper-goldbg"
+        onClick={async event => {
+          const host = event.currentTarget.ownerDocument.defaultView ?? window;
+          try { await host.navigator.clipboard.writeText(metadata?.bibtex || buildFallbackBibtex(reference)); setCopied('done'); }
+          catch { setCopied('failed'); }
+        }}>{t(copied === 'done' ? 'common.copied' : copied === 'failed' ? 'notes.copyFailed' : 'reference.copyBibtex')}</button>
+      <label className="flex cursor-pointer items-center gap-1.5 text-paper-muted">
+        <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}
+          className="accent-paper-gold" />{t('scholar.toggle')}
+      </label>
+    </div>
   </div>;
 }

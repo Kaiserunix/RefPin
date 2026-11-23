@@ -1,4 +1,6 @@
 export const en = {
+  "panel.snipNotSaved": "Snips are not saved. Snip the area again after reopening the panel.",
+  "panel.pinPreviewPending": "The preview returns once the paper’s PDF has been parsed.",
   "explain.action": "Explain",
   "explain.configure": "Set up an AI service in translation settings",
   "explain.native": "Explain with browser AI",

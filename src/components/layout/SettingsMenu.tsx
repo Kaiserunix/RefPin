@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Command, Download, Keyboard, MoreHorizontal, RotateCcw, Upload } from 'lucide-react';
 import clsx from 'clsx';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -24,6 +24,20 @@ export function SettingsMenu({ onBackup, onPalette, onShowShortcuts, onReplayCoa
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
+
+  // 菜单默认与按钮右对齐；侧栏较窄时会伸出左边缘，打开时按视口把它推回来。
+  useLayoutEffect(() => {
+    if (!open) { setShift(0); return; }
+    const rect = menu.current?.getBoundingClientRect();
+    if (!rect) return;
+    const margin = 8;
+    const overflowLeft = margin - rect.left;
+    const overflowRight = rect.right - (window.innerWidth - margin);
+    if (overflowLeft > 0) setShift(value => value - overflowLeft);
+    else if (overflowRight > 0) setShift(value => value + overflowRight);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +62,8 @@ export function SettingsMenu({ onBackup, onPalette, onShowShortcuts, onReplayCoa
         <MoreHorizontal size={16} />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-paper-border bg-paper-card p-2 shadow-float">
+        <div ref={menu} role="menu" style={{ right: shift, maxWidth: 'calc(100vw - 16px)' }}
+          className="absolute top-full z-50 mt-1.5 w-60 rounded-xl border border-paper-border bg-paper-card p-2 shadow-float">
           <div className="flex items-center justify-between gap-2 px-2 py-1.5">
             <span className="text-xs text-paper-muted">{t('theme.choose')}</span>
             <ThemeSwitcher />

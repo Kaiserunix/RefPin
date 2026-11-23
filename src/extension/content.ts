@@ -42,6 +42,8 @@ let toastTimer: number | null = null;
 let toastMessage: (() => string) | undefined;
 let savedScrollY: number | null = null;
 let activeRefTabIndex = 0;
+/** 本页已经钉到钉板的条目，预览卡片据此显示“已钉”。 */
+const pinnedOnPage = new Set<string>();
 let activeBinding: CitationBinding | null = null;
 let activeAnchorEl: HTMLElement | null = null;
 
@@ -190,6 +192,7 @@ function ensureShadowUi(): ShadowRoot {
       color: #FFFFFF;
     }
     .btn-gold:hover { background: #B45309; border-color: #B45309; }
+    .btn-pinned { background: #FEF3C7; border-color: #FCD34D; color: #92400E; }
     .peek-body {
       padding: 11px 12px;
       max-height: 360px;
@@ -368,8 +371,10 @@ function ensureShadowUi(): ShadowRoot {
     }
     .lightbox-titlebar button:hover, .lightbox-titlebar button:focus-visible { background: #FEF3C7; color: #1C1917; }
     .lightbox-img {
-      flex: 1; min-height: 0; width: 100%; padding: 12px;
-      object-fit: contain;
+      flex: 1; min-height: 0; width: calc(100% - 20px); margin: 10px; padding: 8px;
+      box-sizing: border-box; object-fit: contain;
+      /* 论文插图多为透明底黑线，深色窗口里也保持浅色底才能看清。 */
+      background: #FFFFFF; border: 1px solid #E7E5E4; border-radius: 8px;
     }
     .lightbox-cap {
       max-height: 30%; overflow: auto; padding: 0 12px 8px;
@@ -391,6 +396,7 @@ function ensureShadowUi(): ShadowRoot {
     @media (prefers-color-scheme: dark) {
       .lightbox-window { background: #292524; color: #FAFAF9; border-color: #78716C; }
       .lightbox-titlebar { background: #1C1917; border-color: #57534E; }
+      .lightbox-img { border-color: #57534E; }
     }
     .toast {
       position: fixed;
@@ -519,6 +525,13 @@ function jumpToAnchor(anchorId: string | undefined): void {
   if (returnEl) returnEl.style.display = 'inline-flex';
 }
 
+function pinButtonHtml(key: string): string {
+  // 已钉的条目仍可再次点击：钉板里删掉后可以重新钉回去。
+  return pinnedOnPage.has(key)
+    ? `<button type="button" class="btn btn-pinned" data-action="pin">✓ ${t('pin.pinned')}</button>`
+    : `<button type="button" class="btn btn-gold" data-action="pin">${t('assets.pin')}</button>`;
+}
+
 function pinAssetToSidePanel(asset: CompanionAsset): void {
   const item: CompanionPinItem = {
     id: asset.key,
@@ -625,7 +638,7 @@ function renderPeekCard(): void {
         <div class="peek-actions">
           ${asset.imageUrl ? `<button type="button" class="btn" data-action="zoom">${t('reader.zoomIn')}</button>` : ''}
           ${asset.domAnchorId ? `<button type="button" class="btn" data-action="jump">${t('pin.locate')}</button>` : ''}
-          <button type="button" class="btn btn-gold" data-action="pin">${t('assets.pin')}</button>
+          ${pinButtonHtml(asset.key)}
         </div>
       </div>
       <div class="peek-body">
@@ -644,6 +657,8 @@ function renderPeekCard(): void {
     });
     peekEl.querySelector('[data-action="pin"]')?.addEventListener('click', () => {
       pinAssetToSidePanel(asset);
+      pinnedOnPage.add(asset.key);
+      renderPeekCard();
     });
   } else if (activeBinding.references && activeBinding.references.length > 0) {
     const refs = activeBinding.references;
@@ -667,7 +682,7 @@ function renderPeekCard(): void {
         <div class="peek-actions">
           <a class="btn" href="${escapeHtml(ref.href || scholarUrl)}" target="_blank" rel="noopener noreferrer">${t('reference.source')} ↗</a>
           ${ref.domAnchorId ? `<button type="button" class="btn" data-action="jump">${t('pin.locate')}</button>` : ''}
-          <button type="button" class="btn btn-gold" data-action="pin">${t('assets.pin')}</button>
+          ${pinButtonHtml(ref.key)}
         </div>
       </div>
       <div class="peek-body">
@@ -689,6 +704,8 @@ function renderPeekCard(): void {
     });
     peekEl.querySelector('[data-action="pin"]')?.addEventListener('click', () => {
       pinReferenceToSidePanel(ref);
+      pinnedOnPage.add(ref.key);
+      renderPeekCard();
     });
   }
 
@@ -900,6 +917,7 @@ function updatePaperBadge() {
   paperAddress = address;
   hideAcademicBadge();
   isActivated = false;
+  pinnedOnPage.clear();
   pagePreviews?.clear();
   hidePeekImmediately();
   parsedPaper = null;

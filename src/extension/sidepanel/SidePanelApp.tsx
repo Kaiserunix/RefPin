@@ -45,6 +45,7 @@ import clsx from 'clsx';
 import { loadPdfDocument } from '../../engine/pdfLoader';
 import { parsePaper } from '../../engine/parsePaper';
 import { recropPageRegion } from '../../engine/assetExtractor';
+import { mergeStoredPins, needsPdfRecrop, PIN_STORAGE_KEY, readStoredPins, serializePins, type StoredPins } from './pinStorage';
 import { usePreviewWindows } from '../../components/dock/usePreviewWindows';
 import type { NormalizedRect } from '../../types/paper';
 import {
@@ -136,6 +137,31 @@ export function SidePanelApp() {
   const setAssets = setAssetsState;
   const [references, setReferences] = useState<CompanionReference[]>([]);
   const [pinsByDoc, setPinsByDoc] = useState<Record<string, CompanionPinItem[]>>({});
+  const pinsRef = useRef(pinsByDoc);
+  pinsRef.current = pinsByDoc;
+  const pinsLoaded = useRef(false);
+  const storedPins = useRef<StoredPins>({});
+
+  // 钉板按论文保存，关闭侧栏或重启浏览器后恢复。
+  useEffect(() => {
+    let active = true;
+    void chrome.storage.local.get(PIN_STORAGE_KEY).then((data) => {
+      if (!active) return;
+      storedPins.current = readStoredPins(data?.[PIN_STORAGE_KEY]);
+      pinsLoaded.current = true;
+      setPinsByDoc((prev) => mergeStoredPins(storedPins.current, prev));
+    }).catch(() => { pinsLoaded.current = true; });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!pinsLoaded.current) return;
+    const timer = window.setTimeout(() => {
+      storedPins.current = serializePins(pinsByDoc, storedPins.current);
+      void chrome.storage.local.set({ [PIN_STORAGE_KEY]: storedPins.current }).catch(() => {});
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [pinsByDoc]);
 
   const [mainTab, setMainTab] = useState<MainTab>('assets');
   const [assetFilter, setAssetFilter] = useState<AssetFilter>('all');
@@ -225,6 +251,34 @@ export function SidePanelApp() {
     },
     [flashPin, showToast],
   );
+
+  // 恢复的 PDF 钉选没有保存预览图；PDF 解析完成后按原坐标重新裁切。
+  useEffect(() => {
+    const doc = pdfDocRef.current;
+    const key = docKey;
+    if (!doc || !key) return;
+    const missing = (pinsRef.current[key] ?? []).filter(needsPdfRecrop);
+    if (!missing.length) return;
+    let active = true;
+    void (async () => {
+      for (const item of missing) {
+        try {
+          const imageUrl = await recropPageRegion(doc, item.pageNumber!, item.cropRect!);
+          if (!active || pdfDocRef.current !== doc) return;
+          const original = !item.originalCropRect || JSON.stringify(item.originalCropRect) === JSON.stringify(item.cropRect);
+          setPinsByDoc((prev) => ({
+            ...prev,
+            [key]: (prev[key] ?? []).map((entry) => entry.id === item.id && !entry.imageUrl
+              ? { ...entry, imageUrl, ...(original && { originalImageUrl: imageUrl }) }
+              : entry),
+          }));
+        } catch {
+          // 页码或坐标失效时保留占位说明。
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [allAssets, docKey]);
 
   const destroyCurrentPdf = useCallback(() => {
     pdfJob.current?.abort();
@@ -812,7 +866,8 @@ export function SidePanelApp() {
       kind: 'figure',
       label: title,
       caption,
-      pageNumber: pageNumber ?? 1,
+      // 网页论文没有页码，放大窗口里不显示“第 1 页”。
+      pageNumber: pageNumber ?? 0,
       cropRect: { x: 0, y: 0, width: 1, height: 1 },
       imageUrl,
     });
@@ -1062,7 +1117,6 @@ export function SidePanelApp() {
           <div className="flex min-w-0 items-center gap-2">
             <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-paper-ink text-xs font-bold text-paper-card">
               R
-              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-paper-border bg-paper-gold" />
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
@@ -1096,7 +1150,7 @@ export function SidePanelApp() {
             <button
               type="button"
               onClick={() => void handleStartSnip()}
-              className="inline-flex items-center gap-1 rounded-lg bg-paper-gold px-2 py-1 text-xs font-medium text-paper-card shadow-sm transition hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper-card px-2 py-1 text-xs font-medium text-paper-ink transition hover:border-paper-gold"
               title={t('snip.free')}
             >
               <Scissors className="h-3 w-3" />
@@ -1140,7 +1194,9 @@ export function SidePanelApp() {
             <BookOpen size={13} />{t('panel.fullReader')}
           </button>
           <details ref={exportMenu} className="relative ml-auto text-xs">
-            <summary className="cursor-pointer rounded-md border border-paper-border px-2 py-1">{t('panel.export')}</summary>
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md border border-paper-border px-2 py-1 [&::-webkit-details-marker]:hidden">
+              {t('panel.export')}<ChevronDown className="h-3 w-3 text-paper-muted" />
+            </summary>
             <div className="absolute right-0 z-20 mt-1 grid w-max gap-1 rounded-md border border-paper-border bg-paper-card p-1 shadow-float">
               {(['copy', 'zip'] as const).map(mode => <button key={mode} disabled={exporting || !docKey} type="button"
                 className="rounded px-2 py-1.5 text-left hover:bg-paper-bg disabled:opacity-50"
@@ -1228,7 +1284,11 @@ export function SidePanelApp() {
           className="shrink-0 border-b border-paper-goldborder bg-paper-goldbg/60 px-3 py-2.5 text-xs">
           <p id="panel-consent-title" className="font-semibold text-paper-ink">{t('translate.consentTitle')}</p>
           <p className="mt-1 leading-relaxed text-paper-muted">{t('translate.consentBody')}</p>
-          <div className="mt-2 flex justify-end gap-2">
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => setConsentMode(null)}
+              className="mr-auto rounded-lg px-2 py-1.5 text-paper-muted hover:bg-paper-bg hover:text-paper-ink">
+              {t('common.cancel')}
+            </button>
             <button type="button" onClick={() => { setConsentMode(null); setShowTranslateSettings(true); }}
               className="rounded-lg border border-paper-border bg-paper-card px-3 py-1.5 text-paper-ink hover:bg-paper-bg">
               {t('translate.consentConfigure')}
@@ -1496,6 +1556,12 @@ export function SidePanelApp() {
                         <div className="rounded-lg border border-paper-border bg-paper-bg px-2.5 py-2 font-mono text-xs leading-relaxed text-paper-ink">
                           {item.textPreview}
                         </div>
+                      )}
+
+                      {!item.imageUrl && !item.tableHtml && !item.textPreview && !item.reference && (
+                        <p className="rounded-lg border border-dashed border-paper-border px-2.5 py-2 text-xs leading-relaxed text-paper-muted">
+                          {t(item.source === 'snip' ? 'panel.snipNotSaved' : 'panel.pinPreviewPending')}
+                        </p>
                       )}
 
                       {item.reference ? (

@@ -168,9 +168,11 @@ export function LightboxModal({
           {t(`kind.${asset.kind}`)}
         </span>
         <span className="min-w-0 truncate text-xs font-medium">{asset.label}</span>
-        <span className="shrink-0 font-mono text-[11px] text-paper-muted">
-          {t('reader.page', { page: asset.pageNumber })}
-        </span>
+        {asset.pageNumber > 0 && (
+          <span className="shrink-0 font-mono text-[11px] text-paper-muted">
+            {t('reader.page', { page: asset.pageNumber })}
+          </span>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {colorToggle}
           <button

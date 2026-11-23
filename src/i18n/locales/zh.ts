@@ -1,6 +1,8 @@
 import type { MessageKey } from '../types';
 
 export const zh = {
+  "panel.snipNotSaved": "框选截图不会保存，关闭侧栏后需要重新框选。",
+  "panel.pinPreviewPending": "预览图会在论文 PDF 解析完成后自动恢复。",
   "explain.action": "解释",
   "explain.configure": "需要在翻译设置中配置 AI 服务",
   "explain.native": "用浏览器 AI 解释",
@@ -223,7 +225,7 @@ export const zh = {
   "dock.pinnedTerm": "已钉住术语 {term}",
   "dock.alreadyPinnedTerm": "术语 {term} 已在钉板中",
   "glossary.definedOn": "定义见第 {page} 页",
-  "glossary.jump": "跳去定义页",
+  "glossary.jump": "跳到定义处",
   "peek.source": "跳去原页",
   "peek.follow": "点击前往目标位置",
   "peek.enlarge": "点击放大查看",

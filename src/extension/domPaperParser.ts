@@ -31,6 +31,17 @@ function cleanText(text: string | null | undefined): string {
   return (text || '').replace(/\s+/g, ' ').trim();
 }
 
+/** 读取段落文字时，MathML 公式只保留 LaTeX 写法，不把渲染文字和注释源码拼在一起。 */
+function readableText(el: Element): string {
+  if (!el.querySelector('math')) return cleanText(el.textContent);
+  const copy = el.cloneNode(true) as Element;
+  for (const math of Array.from(copy.querySelectorAll('math'))) {
+    const tex = math.getAttribute('alttext') || math.querySelector('annotation[encoding*="tex" i]')?.textContent;
+    math.replaceWith(copy.ownerDocument.createTextNode(tex ? ` ${tex.trim()} ` : cleanText(math.textContent)));
+  }
+  return cleanText(copy.textContent);
+}
+
 function truncate(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text;
   return `${text.slice(0, maxLen - 1)}…`;
@@ -193,18 +204,24 @@ function parseEquationLabel(text: string): { key: string; label: string } | null
   return { key: `eq:${m[1]}`, label: `Eq. (${m[1]})` };
 }
 
-function parseReferenceMetadata(rawText: string, index: number): CompanionReference {
+function parseReferenceMetadata(rawText: string, index: number, blocks: string[] = []): CompanionReference {
   const cleaned = truncate(cleanText(rawText), MAX_REF_LEN);
   const yearMatch = cleaned.match(/\b(19\d{2}|20[0-3]\d)\b/);
   const year = yearMatch?.[1];
 
   // 去除开头的 [14] / 14.
   const withoutNum = cleaned.replace(/^(?:\[\s*\d+\s*\]|\d+\s*[.)])\s*/, '');
-  const parts = withoutNum.split(/\.\s+(?=[A-Z\u4e00-\u9fa5])/).filter(Boolean);
+  // \u4f5c\u8005\u540d\u91cc\u7684\u5355\u5b57\u6bcd\u7f29\u5199\uff08\u5982 Quoc V. Le\uff09\u4e0d\u7b97\u53e5\u53f7\u5206\u9694\u3002
+  const parts = withoutNum.split(/(?<!(?:^|[\s,.])\p{Lu})\.\s+(?=[A-Z\u4e00-\u9fa5])/u).filter(Boolean);
+  const stripEnd = (text: string) => text.replace(/[.\s]+$/, '');
 
   let authors: string | undefined;
   let title = withoutNum;
-  if (parts.length >= 2) {
+  if (blocks.length >= 2) {
+    // LaTeXML\uff08arXiv HTML\uff09\u628a\u4f5c\u8005\u3001\u6807\u9898\u3001\u51fa\u5904\u5206\u6210\u72ec\u7acb\u7684 bibblock\uff0c\u76f4\u63a5\u6309\u7ed3\u6784\u8bfb\u53d6\u3002
+    authors = truncate(stripEnd(blocks[0]), 110);
+    title = truncate(stripEnd(blocks[1]), 180);
+  } else if (parts.length >= 2) {
     authors = truncate(parts[0], 110);
     title = truncate(parts[1], 180);
   } else {
@@ -501,7 +518,7 @@ export function extractDomPaper(force = false): ParsedDomPaper {
 
   for (const el of document.querySelectorAll<HTMLElement>('p')) {
     if (el.closest(ignoredCitationContainers)) continue;
-    for (const { term, expansion, contextSentence, kind } of glossaryDefinitions(cleanText(el.textContent))) {
+    for (const { term, expansion, contextSentence, kind } of glossaryDefinitions(readableText(el))) {
       glossaryMap[term] ??= { term, expansion, contextSentence, kind, definedPage: 0, definedRect: domRect,
         domAnchorId: ensureAnchorId(el, 'definition', anchorCounter, anchorElements) };
     }
@@ -720,7 +737,8 @@ export function extractDomPaper(force = false): ParsedDomPaper {
     }
 
     const domAnchorId = ensureAnchorId(refEl, 'ref', anchorCounter, anchorElements);
-    const refEntry = parseReferenceMetadata(raw, index);
+    const blocks = Array.from(refEl.querySelectorAll('.ltx_bibblock'), block => cleanText(block.textContent)).filter(Boolean);
+    const refEntry = parseReferenceMetadata(raw, index, blocks);
     refEntry.domAnchorId = domAnchorId;
 
     const extLink = refEl.querySelector<HTMLAnchorElement>(
