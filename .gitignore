@@ -13,3 +13,6 @@ eval/report.json
 AGENTS.md
 *.local.md
 *.tsbuildinfo
+
+# 设计草稿，本地保留，不进仓库
+docs/
