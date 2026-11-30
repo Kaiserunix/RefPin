@@ -1,0 +1,386 @@
+mod commands;
+mod db;
+mod diagnostics;
+mod http;
+
+use commands::LaunchFiles;
+use db::Database;
+use http::{HttpClient, RequestRegistry};
+use refpin_backend::cache::DiskPdfCacheManager;
+use refpin_backend::credentials::{CredentialSlot, CredentialVault, OsKeyringVault};
+use refpin_backend::parser::OnnxDocLayoutParser;
+use refpin_backend::scholar::ScholarEngine;
+use refpin_backend::storage::SqliteStorage;
+use refpin_backend::sync::{LocalFirstSyncEngine, SyncEngine};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tauri::{Emitter, Manager};
+
+const PREFS_KV_KEY: &str = "preferences.v1";
+
+#[derive(Clone)]
+pub struct AppPaths {
+    pub data_dir: PathBuf,
+    pub db_path: PathBuf,
+    pub pdf_cache_dir: PathBuf,
+    pub models_dir: PathBuf,
+}
+
+impl AppPaths {
+    pub fn from_data_dir(data_dir: PathBuf) -> Self {
+        let db_path = data_dir.join("refpin.db");
+        let pdf_cache_dir = data_dir.join("pdf_cache");
+        let models_dir = data_dir.join("models");
+        Self {
+            data_dir,
+            db_path,
+            pdf_cache_dir,
+            models_dir,
+        }
+    }
+}
+
+pub struct SyncGuard(pub tokio::sync::Mutex<()>);
+
+/// Best-effort one-time migration of legacy plaintext secrets in `kv['preferences.v1']`
+/// into OS Keyring. Never fails startup and only scrubs a SQLite field when the secret
+/// is safely present in Keyring.
+pub fn migrate_legacy_kv_credentials(db: &Database, vault: &dyn CredentialVault) {
+    let Ok(Some(raw)) = db.get_kv(PREFS_KV_KEY) else {
+        return;
+    };
+    let Ok(mut root) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+
+    let migrations = [
+        ("translateProfile", "apiKey", CredentialSlot::LlmApiKey),
+        (
+            "layoutParserConfig",
+            "externalApiKey",
+            CredentialSlot::ExternalParserToken,
+        ),
+        (
+            "cloudSyncConfig",
+            "webdavPassword",
+            CredentialSlot::WebdavPassword,
+        ),
+    ];
+
+    let mut mutated = false;
+    for (section, field, slot) in migrations {
+        let legacy_value = root
+            .get(section)
+            .and_then(|s| s.get(field))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        let Some(secret) = legacy_value else {
+            continue;
+        };
+
+        let existing = match vault.get_secret(slot) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+
+        let can_scrub = match existing {
+            Some(_) => true,
+            None => vault.set_secret(slot, &secret).is_ok(),
+        };
+
+        if can_scrub {
+            if let Some(obj) = root.get_mut(section).and_then(Value::as_object_mut) {
+                obj.insert(field.to_string(), Value::String(String::new()));
+                mutated = true;
+            }
+        }
+    }
+
+    if mutated {
+        if let Ok(serialized) = serde_json::to_string(&root) {
+            let _ = db.set_kv(PREFS_KV_KEY, &serialized);
+        }
+    }
+}
+
+fn extract_pdf_args<I: IntoIterator<Item = String>>(args: I) -> Vec<String> {
+    args.into_iter()
+        .skip(1)
+        .filter(|arg| {
+            !arg.starts_with('-')
+                && arg.to_ascii_lowercase().ends_with(".pdf")
+                && PathBuf::from(arg).is_file()
+        })
+        .collect()
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let initial_files = extract_pdf_args(std::env::args());
+    let http_client = HttpClient::new().expect("build reqwest client");
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let pdfs = extract_pdf_args(argv);
+            if !pdfs.is_empty() {
+                let _ = app.emit("refpin://open-files", pdfs);
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .manage(LaunchFiles(Mutex::new(initial_files)))
+        .manage(http_client)
+        .manage(RequestRegistry::default())
+        .setup(|app| {
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| format!("resolve app_data_dir: {e}"))?;
+            let paths = AppPaths::from_data_dir(data_dir);
+
+            diagnostics::backup_db_before_migration(
+                &paths.db_path,
+                &paths.data_dir.join("backups"),
+                3,
+            );
+            let _ = diagnostics::append_redacted_log(
+                &paths.data_dir.join("logs"),
+                "INFO",
+                "startup",
+                &format!("RefPin Desktop v{} starting", env!("CARGO_PKG_VERSION")),
+            );
+
+            let database = Database::open(&paths.db_path)?;
+            let storage = Arc::new(
+                SqliteStorage::open(&paths.db_path).map_err(|e| format!("open backend storage: {e}"))?,
+            );
+            let vault: Arc<dyn CredentialVault> = Arc::new(OsKeyringVault::new());
+            migrate_legacy_kv_credentials(&database, vault.as_ref());
+
+            let pdf_cache = Arc::new(DiskPdfCacheManager::new());
+            let sync_engine: Arc<dyn SyncEngine> = Arc::new(
+                LocalFirstSyncEngine::new(Arc::clone(&vault))
+                    .map_err(|e| format!("init sync engine: {e}"))?,
+            );
+            let onnx_parser = Arc::new(OnnxDocLayoutParser::new(
+                paths.models_dir.join("doclayout-yolo.onnx"),
+            ));
+            let scholar_engine = Arc::new(
+                ScholarEngine::new(Arc::clone(&vault))
+                    .map_err(|e| format!("init scholar engine: {e}"))?,
+            );
+
+            app.manage(database);
+            app.manage(storage);
+            app.manage(vault);
+            app.manage(pdf_cache);
+            app.manage(sync_engine);
+            app.manage(SyncGuard(tokio::sync::Mutex::new(())));
+            app.manage(onnx_parser);
+            app.manage(scholar_engine);
+            app.manage(paths);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_launch_files,
+            commands::read_pdf_file,
+            commands::write_export_file,
+            commands::fetch_remote_pdf,
+            commands::fetch_remote_pdf_cached,
+            http::http_post_json,
+            http::http_post_sse,
+            http::http_get_json,
+            http::cancel_http_request,
+            commands::db_list_recent_papers,
+            commands::db_upsert_paper,
+            commands::db_delete_paper,
+            commands::db_load_paper_state,
+            commands::db_save_pins,
+            commands::db_save_highlights,
+            commands::db_get_translations,
+            commands::db_put_translations,
+            commands::db_clear_translations,
+            commands::db_get_explanation,
+            commands::db_put_explanation,
+            commands::db_export_archive,
+            commands::db_import_archive,
+            commands::db_get_kv,
+            commands::db_set_kv,
+            commands::list_paper_terms,
+            commands::upsert_paper_term,
+            commands::delete_paper_term,
+            commands::backend_reindex_paper,
+            commands::backend_search_library,
+            commands::backend_get_credential_status,
+            commands::backend_set_credential,
+            commands::backend_delete_credential,
+            commands::backend_probe_sync,
+            commands::backend_sync_now,
+            commands::backend_pdf_cache_stats,
+            commands::backend_clear_pdf_cache,
+            commands::backend_enforce_pdf_cache_limit,
+            commands::backend_layout_parser_status,
+            commands::backend_parse_page_layout,
+            commands::backend_scholar_search,
+            commands::backend_scholar_resolve_oa,
+            commands::open_app_data_dir,
+            commands::open_external_url,
+            commands::append_diagnostic_log,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running RefPin Desktop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use refpin_backend::credentials::InMemoryCredentialVault;
+    use refpin_backend::storage::{FullTextSearchStore, PaperTermsStore};
+    use refpin_backend::{BackendError, BackendResult};
+
+    struct UnavailableVault;
+
+    impl CredentialVault for UnavailableVault {
+        fn get_secret(&self, _slot: CredentialSlot) -> BackendResult<Option<String>> {
+            Err(BackendError::Security("keyring unavailable".to_string()))
+        }
+        fn set_secret(&self, _slot: CredentialSlot, _value: &str) -> BackendResult<()> {
+            Err(BackendError::Security("keyring unavailable".to_string()))
+        }
+        fn delete_secret(&self, _slot: CredentialSlot) -> BackendResult<()> {
+            Err(BackendError::Security("keyring unavailable".to_string()))
+        }
+    }
+
+    #[test]
+    fn migrates_legacy_kv_credentials_into_keyring_and_scrubs_sqlite() {
+        let db = Database::open_in_memory().unwrap();
+        let vault = InMemoryCredentialVault::new();
+        db.set_kv(
+            PREFS_KV_KEY,
+            r#"{
+                "theme": "dark",
+                "translateProfile": { "apiKey": "sk-legacy-123", "model": "deepseek-chat" },
+                "layoutParserConfig": { "externalApiKey": "ext-legacy-456", "engine": "external_api" },
+                "cloudSyncConfig": { "webdavPassword": "dav-legacy-789", "webdavUrl": "https://dav.example.com" }
+            }"#,
+        )
+        .unwrap();
+
+        migrate_legacy_kv_credentials(&db, &vault);
+
+        assert_eq!(
+            vault.get_secret(CredentialSlot::LlmApiKey).unwrap().as_deref(),
+            Some("sk-legacy-123")
+        );
+        assert_eq!(
+            vault
+                .get_secret(CredentialSlot::ExternalParserToken)
+                .unwrap()
+                .as_deref(),
+            Some("ext-legacy-456")
+        );
+        assert_eq!(
+            vault
+                .get_secret(CredentialSlot::WebdavPassword)
+                .unwrap()
+                .as_deref(),
+            Some("dav-legacy-789")
+        );
+
+        let updated = db.get_kv(PREFS_KV_KEY).unwrap().unwrap();
+        assert!(!updated.contains("sk-legacy-123"));
+        assert!(!updated.contains("ext-legacy-456"));
+        assert!(!updated.contains("dav-legacy-789"));
+        assert!(updated.contains("\"theme\":\"dark\""));
+        assert!(updated.contains("deepseek-chat"));
+    }
+
+    #[test]
+    fn legacy_migration_preserves_existing_keyring_and_keeps_kv_on_keyring_error() {
+        let db = Database::open_in_memory().unwrap();
+        let vault = InMemoryCredentialVault::new();
+        vault
+            .set_secret(CredentialSlot::LlmApiKey, "sk-already-in-keyring")
+            .unwrap();
+        db.set_kv(
+            PREFS_KV_KEY,
+            r#"{"translateProfile":{"apiKey":"sk-old-duplicate"}}"#,
+        )
+        .unwrap();
+
+        migrate_legacy_kv_credentials(&db, &vault);
+        assert_eq!(
+            vault.get_secret(CredentialSlot::LlmApiKey).unwrap().as_deref(),
+            Some("sk-already-in-keyring")
+        );
+        let scrubbed = db.get_kv(PREFS_KV_KEY).unwrap().unwrap();
+        assert!(!scrubbed.contains("sk-old-duplicate"));
+
+        // Unavailable keyring must never scrub SQLite or fail
+        let db_err = Database::open_in_memory().unwrap();
+        db_err
+            .set_kv(PREFS_KV_KEY, r#"{"translateProfile":{"apiKey":"sk-keep-me"}}"#)
+            .unwrap();
+        migrate_legacy_kv_credentials(&db_err, &UnavailableVault);
+        assert!(db_err.get_kv(PREFS_KV_KEY).unwrap().unwrap().contains("sk-keep-me"));
+    }
+
+    #[test]
+    fn database_and_backend_storage_share_sqlite_file_and_purge_fts_on_delete() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "refpin_ipc_integration_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        let paths = AppPaths::from_data_dir(tmp_dir.clone());
+
+        let db = Database::open(&paths.db_path).unwrap();
+        let storage = SqliteStorage::open(&paths.db_path).unwrap();
+        assert_eq!(db.pragma_i64("user_version").unwrap(), 3);
+
+        db.upsert_paper(&db::PaperRecord {
+            paper_hash: "h-shared".to_string(),
+            file_path: None,
+            file_name: "Attention Is All You Need.pdf".to_string(),
+            sample_id: None,
+            num_pages: 15,
+            last_page: 1,
+            last_scroll_top: 0.0,
+            scale: 1.25,
+            last_opened_at: 1000,
+            pin_count: 0,
+        })
+        .unwrap();
+        storage.reindex_paper("h-shared").unwrap();
+        assert_eq!(storage.search_library("Attention", 10).unwrap().len(), 1);
+
+        storage
+            .upsert_paper_term(&refpin_backend::schema::PaperTermRecordDto {
+                paper_hash: "h-shared".to_string(),
+                term: "transformer".to_string(),
+                translation: "变换器".to_string(),
+                locked: true,
+                updated_at: 2000,
+            })
+            .unwrap();
+        assert_eq!(storage.list_paper_terms("h-shared").unwrap().len(), 1);
+        assert_eq!(storage.search_library("变换器", 10).unwrap().len(), 1);
+
+        db.delete_paper("h-shared").unwrap();
+        storage.reindex_paper("h-shared").unwrap();
+        assert!(storage.search_library("Attention", 10).unwrap().is_empty());
+        assert!(storage.search_library("变换器", 10).unwrap().is_empty());
+
+        drop(storage);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+}
