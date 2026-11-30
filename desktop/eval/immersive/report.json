@@ -1,0 +1,556 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30T06:43:17.521Z",
+  "gitCommit": "c2454e0",
+  "stressFactor": 1.25,
+  "rubyMode": "smart",
+  "rubyAnnotatorActive": true,
+  "engineDeterministicEvalActive": true,
+  "staticThemeAudit": {
+    "hasCalibratedSurfaceVar": true,
+    "hasKeepFigureColorBlit": true,
+    "maxSeamDeltaE": 0.51,
+    "minWcagContrast": 12.86
+  },
+  "summary": {
+    "mean": {
+      "M1": 100,
+      "M2": 97.74,
+      "M3": 95.29,
+      "M4": 97.44,
+      "M5": 99.65,
+      "M6": 99.54,
+      "M7": 99.04,
+      "S_total": 98.41
+    },
+    "minPaperScore": 97.31,
+    "minPaperId": "ligo-gw150914",
+    "maxChartPixelMaePct": 0.02,
+    "maxEnglishResidueRatePct": 0.18,
+    "totalFunctionWordResidue": 0,
+    "totalShowcaseFunctionWordResidue": 0,
+    "totalGibberishRepetitions": 0,
+    "totalTruncatedBlocks": 0,
+    "totalFusedFootnotes": 0,
+    "totalRubyTermCount": 819,
+    "totalRubyTopClipCount": 0,
+    "gates": {
+      "meanScoreTarget": 95,
+      "minPaperTarget": 92,
+      "chartPixelMaeMaxPct": 0.1,
+      "englishResidueMaxPct": 1,
+      "meanPassed": true,
+      "minPaperPassed": true,
+      "pixelMaePassed": true,
+      "domOverflowPassed": true,
+      "cleanlinessPassed": true,
+      "rubyPassed": true,
+      "allPassed": true
+    },
+    "papers": [
+      {
+        "paperId": "attention",
+        "title": "Attention Is All You Need",
+        "domain": "NLP / Deep Learning",
+        "pagesEvaluated": 15,
+        "totalBlocks": 109,
+        "metrics": {
+          "M1": 100,
+          "M2": 97.81,
+          "M3": 98.17,
+          "M4": 99.85,
+          "M5": 99.57,
+          "M6": 99.21,
+          "M7": 97.84,
+          "S_total": 99
+        },
+        "details": {
+          "m1": {
+            "figZoneCount": 10,
+            "figZoneArea": 1.19,
+            "figOverlapArea": 0,
+            "figOverlapRatio": 0,
+            "chartLabelLeaks": 0,
+            "forbiddenLeakHits": 0
+          },
+          "m2": {
+            "structZoneCount": 9,
+            "structZoneArea": 0.58,
+            "structOverlapArea": 0,
+            "structOverlapRatio": 0.55,
+            "cellOrEqLeaks": 0
+          },
+          "m3": {
+            "m3Normal108": 98.17,
+            "m3Stress125": 98.17,
+            "collisionRateNormal": 0,
+            "collisionRateStress": 0,
+            "clipRateNormal": 1.83,
+            "clipRateStress": 1.83,
+            "gutterCrossRate": 0
+          },
+          "m4": {
+            "proseRecall": 99.76,
+            "proseGuardRecall": 100,
+            "captionRecall": 100,
+            "kendallTau": 1,
+            "refLeakBlocks": 0,
+            "refLeakRatio": 0,
+            "falseCaptionCount": 0
+          },
+          "m5": {
+            "citationTotal": 89,
+            "citationInlineRecall": 100,
+            "citationDedupDrops": 0,
+            "glossaryTotal": 10,
+            "glossaryRecall": 100,
+            "mathRetention": 98.29
+          },
+          "m6": {
+            "source": "cdp-proof",
+            "chartPixelMaePct": 0,
+            "seamDeltaE": 0.17,
+            "minWcagContrast": 12.96,
+            "minFontPx": 7.6,
+            "domOverflowCount": 0
+          },
+          "m7": {
+            "englishResidueWords": 6,
+            "englishResidueRatePct": 0.18,
+            "functionWordResidueCount": 0,
+            "showcaseFunctionWordResidueCount": 0,
+            "gibberishRepetitionCount": 0,
+            "truncatedBlockCount": 0,
+            "fusedFootnoteCount": 0,
+            "rubyTermCount": 200,
+            "showcaseRubyTermCount": 149,
+            "showcasePageCount": 8,
+            "rubyVisibleCount": 219,
+            "rubyTopClipCount": 0,
+            "rubyProofAudited": true,
+            "sampleEnglishResidues": [
+              "pos",
+              "transformer",
+              "Nal",
+              "Kalchbrenner",
+              "Stephan",
+              "Gouws"
+            ],
+            "sampleDefects": [],
+            "gates": {
+              "englishResiduePassed": true,
+              "functionWordPassed": true,
+              "gibberishPassed": true,
+              "truncationPassed": true,
+              "fusedFootnotePassed": true,
+              "rubyCoveragePassed": true,
+              "rubyTopClipPassed": true,
+              "allPassed": true
+            }
+          }
+        },
+        "passed": true
+      },
+      {
+        "paperId": "resnet",
+        "title": "Deep Residual Learning for Image Recognition",
+        "domain": "Computer Vision",
+        "pagesEvaluated": 12,
+        "totalBlocks": 139,
+        "metrics": {
+          "M1": 100,
+          "M2": 94.69,
+          "M3": 91.73,
+          "M4": 98.68,
+          "M5": 99.42,
+          "M6": 100,
+          "M7": 99.28,
+          "S_total": 97.58
+        },
+        "details": {
+          "m1": {
+            "figZoneCount": 14,
+            "figZoneArea": 0.67,
+            "figOverlapArea": 0,
+            "figOverlapRatio": 0,
+            "chartLabelLeaks": 0,
+            "forbiddenLeakHits": 0
+          },
+          "m2": {
+            "structZoneCount": 16,
+            "structZoneArea": 0.62,
+            "structOverlapArea": 0.01,
+            "structOverlapRatio": 1.33,
+            "cellOrEqLeaks": 0
+          },
+          "m3": {
+            "m3Normal108": 93.53,
+            "m3Stress125": 89.93,
+            "collisionRateNormal": 2.88,
+            "collisionRateStress": 2.88,
+            "clipRateNormal": 3.6,
+            "clipRateStress": 7.19,
+            "gutterCrossRate": 0
+          },
+          "m4": {
+            "proseRecall": 99.78,
+            "proseGuardRecall": 100,
+            "captionRecall": 95.24,
+            "kendallTau": 1,
+            "refLeakBlocks": 0,
+            "refLeakRatio": 0,
+            "falseCaptionCount": 0
+          },
+          "m5": {
+            "citationTotal": 214,
+            "citationInlineRecall": 100,
+            "citationDedupDrops": 0,
+            "glossaryTotal": 23,
+            "glossaryRecall": 100,
+            "mathRetention": 97.67
+          },
+          "m6": {
+            "source": "cdp-proof",
+            "chartPixelMaePct": 0.02,
+            "seamDeltaE": 0.17,
+            "minWcagContrast": 12.96,
+            "minFontPx": 9,
+            "domOverflowCount": 0
+          },
+          "m7": {
+            "englishResidueWords": 3,
+            "englishResidueRatePct": 0.06,
+            "functionWordResidueCount": 0,
+            "showcaseFunctionWordResidueCount": 0,
+            "gibberishRepetitionCount": 0,
+            "truncatedBlockCount": 0,
+            "fusedFootnoteCount": 0,
+            "rubyTermCount": 146,
+            "showcaseRubyTermCount": 95,
+            "showcasePageCount": 6,
+            "rubyVisibleCount": 39,
+            "rubyTopClipCount": 0,
+            "rubyProofAudited": true,
+            "sampleEnglishResidues": [
+              "kahe",
+              "v-xiangz",
+              "v-shren"
+            ],
+            "sampleDefects": [],
+            "gates": {
+              "englishResiduePassed": true,
+              "functionWordPassed": true,
+              "gibberishPassed": true,
+              "truncationPassed": true,
+              "fusedFootnotePassed": true,
+              "rubyCoveragePassed": true,
+              "rubyTopClipPassed": true,
+              "allPassed": true
+            }
+          }
+        },
+        "passed": true
+      },
+      {
+        "paperId": "ligo-gw150914",
+        "title": "Observation of Gravitational Waves from a Binary Black Hole Merger",
+        "domain": "Physics / Astrophysics",
+        "pagesEvaluated": 16,
+        "totalBlocks": 109,
+        "metrics": {
+          "M1": 100,
+          "M2": 100,
+          "M3": 90.83,
+          "M4": 91.73,
+          "M5": 99.67,
+          "M6": 98.5,
+          "M7": 99.16,
+          "S_total": 97.31
+        },
+        "details": {
+          "m1": {
+            "figZoneCount": 8,
+            "figZoneArea": 1,
+            "figOverlapArea": 0,
+            "figOverlapRatio": 0,
+            "chartLabelLeaks": 0,
+            "forbiddenLeakHits": 0
+          },
+          "m2": {
+            "structZoneCount": 2,
+            "structZoneArea": 0.07,
+            "structOverlapArea": 0,
+            "structOverlapRatio": 0,
+            "cellOrEqLeaks": 0
+          },
+          "m3": {
+            "m3Normal108": 94.5,
+            "m3Stress125": 87.16,
+            "collisionRateNormal": 5.5,
+            "collisionRateStress": 5.5,
+            "clipRateNormal": 0,
+            "clipRateStress": 7.34,
+            "gutterCrossRate": 0
+          },
+          "m4": {
+            "proseRecall": 86.22,
+            "proseGuardRecall": 100,
+            "captionRecall": 100,
+            "kendallTau": 1,
+            "refLeakBlocks": 0,
+            "refLeakRatio": 0,
+            "falseCaptionCount": 0
+          },
+          "m5": {
+            "citationTotal": 225,
+            "citationInlineRecall": 100,
+            "citationDedupDrops": 0,
+            "glossaryTotal": 7,
+            "glossaryRecall": 100,
+            "mathRetention": 98.7
+          },
+          "m6": {
+            "source": "cdp-proof",
+            "chartPixelMaePct": 0,
+            "seamDeltaE": 0.17,
+            "minWcagContrast": 12.96,
+            "minFontPx": 6.8,
+            "domOverflowCount": 0
+          },
+          "m7": {
+            "englishResidueWords": 3,
+            "englishResidueRatePct": 0.07,
+            "functionWordResidueCount": 0,
+            "showcaseFunctionWordResidueCount": 0,
+            "gibberishRepetitionCount": 0,
+            "truncatedBlockCount": 0,
+            "fusedFootnoteCount": 0,
+            "rubyTermCount": 181,
+            "showcaseRubyTermCount": 105,
+            "showcasePageCount": 5,
+            "rubyVisibleCount": 123,
+            "rubyTopClipCount": 0,
+            "rubyProofAudited": true,
+            "sampleEnglishResidues": [
+              "ligo",
+              "North-Holland",
+              "Amsterdam"
+            ],
+            "sampleDefects": [],
+            "gates": {
+              "englishResiduePassed": true,
+              "functionWordPassed": true,
+              "gibberishPassed": true,
+              "truncationPassed": true,
+              "fusedFootnotePassed": true,
+              "rubyCoveragePassed": true,
+              "rubyTopClipPassed": true,
+              "allPassed": true
+            }
+          }
+        },
+        "passed": true
+      },
+      {
+        "paperId": "topological-pk",
+        "title": "Topological Pharmacokinetics: A Model-Free Framework for Quantifying the Shape of Concentration-Time Curves",
+        "domain": "Quantitative Biology / Medicine (Pharmacology)",
+        "pagesEvaluated": 27,
+        "totalBlocks": 134,
+        "metrics": {
+          "M1": 100,
+          "M2": 100,
+          "M3": 96.64,
+          "M4": 99.93,
+          "M5": 100,
+          "M6": 100,
+          "M7": 99.52,
+          "S_total": 99.47
+        },
+        "details": {
+          "m1": {
+            "figZoneCount": 13,
+            "figZoneArea": 3.5,
+            "figOverlapArea": 0,
+            "figOverlapRatio": 0,
+            "chartLabelLeaks": 0,
+            "forbiddenLeakHits": 0
+          },
+          "m2": {
+            "structZoneCount": 14,
+            "structZoneArea": 1.32,
+            "structOverlapArea": 0,
+            "structOverlapRatio": 0,
+            "cellOrEqLeaks": 0
+          },
+          "m3": {
+            "m3Normal108": 99.25,
+            "m3Stress125": 94.03,
+            "collisionRateNormal": 0,
+            "collisionRateStress": 0,
+            "clipRateNormal": 0.75,
+            "clipRateStress": 5.97,
+            "gutterCrossRate": 0
+          },
+          "m4": {
+            "proseRecall": 99.88,
+            "proseGuardRecall": 100,
+            "captionRecall": 100,
+            "kendallTau": 1,
+            "refLeakBlocks": 0,
+            "refLeakRatio": 0,
+            "falseCaptionCount": 0
+          },
+          "m5": {
+            "citationTotal": 78,
+            "citationInlineRecall": 100,
+            "citationDedupDrops": 0,
+            "glossaryTotal": 38,
+            "glossaryRecall": 100,
+            "mathRetention": 100
+          },
+          "m6": {
+            "source": "cdp-proof",
+            "chartPixelMaePct": 0,
+            "seamDeltaE": 0.17,
+            "minWcagContrast": 12.96,
+            "minFontPx": 8.8,
+            "domOverflowCount": 0
+          },
+          "m7": {
+            "englishResidueWords": 3,
+            "englishResidueRatePct": 0.04,
+            "functionWordResidueCount": 0,
+            "showcaseFunctionWordResidueCount": 0,
+            "gibberishRepetitionCount": 0,
+            "truncatedBlockCount": 0,
+            "fusedFootnoteCount": 0,
+            "rubyTermCount": 139,
+            "showcaseRubyTermCount": 44,
+            "showcasePageCount": 4,
+            "rubyVisibleCount": 3,
+            "rubyTopClipCount": 0,
+            "rubyProofAudited": true,
+            "sampleEnglishResidues": [
+              "ii",
+              "Dev",
+              "Decouple"
+            ],
+            "sampleDefects": [],
+            "gates": {
+              "englishResiduePassed": true,
+              "functionWordPassed": true,
+              "gibberishPassed": true,
+              "truncationPassed": true,
+              "fusedFootnotePassed": true,
+              "rubyCoveragePassed": true,
+              "rubyTopClipPassed": true,
+              "allPassed": true
+            }
+          }
+        },
+        "passed": true
+      },
+      {
+        "paperId": "energy-econ-dc",
+        "title": "Data-center growth impacts household electricity costs more through wholesale prices than through grid reinforcement",
+        "domain": "Economics / Energy Markets",
+        "pagesEvaluated": 22,
+        "totalBlocks": 110,
+        "metrics": {
+          "M1": 100,
+          "M2": 96.18,
+          "M3": 99.09,
+          "M4": 97.03,
+          "M5": 99.58,
+          "M6": 100,
+          "M7": 99.4,
+          "S_total": 98.67
+        },
+        "details": {
+          "m1": {
+            "figZoneCount": 12,
+            "figZoneArea": 1.02,
+            "figOverlapArea": 0,
+            "figOverlapRatio": 0,
+            "chartLabelLeaks": 0,
+            "forbiddenLeakHits": 0
+          },
+          "m2": {
+            "structZoneCount": 15,
+            "structZoneArea": 0.61,
+            "structOverlapArea": 0.01,
+            "structOverlapRatio": 0.95,
+            "cellOrEqLeaks": 0
+          },
+          "m3": {
+            "m3Normal108": 100,
+            "m3Stress125": 98.18,
+            "collisionRateNormal": 0,
+            "collisionRateStress": 0,
+            "clipRateNormal": 0,
+            "clipRateStress": 1.82,
+            "gutterCrossRate": 0
+          },
+          "m4": {
+            "proseRecall": 99.22,
+            "proseGuardRecall": 100,
+            "captionRecall": 90,
+            "kendallTau": 1,
+            "refLeakBlocks": 0,
+            "refLeakRatio": 0,
+            "falseCaptionCount": 0
+          },
+          "m5": {
+            "citationTotal": 78,
+            "citationInlineRecall": 100,
+            "citationDedupDrops": 0,
+            "glossaryTotal": 29,
+            "glossaryRecall": 100,
+            "mathRetention": 98.34
+          },
+          "m6": {
+            "source": "cdp-proof",
+            "chartPixelMaePct": 0,
+            "seamDeltaE": 0.17,
+            "minWcagContrast": 12.96,
+            "minFontPx": 9.53,
+            "domOverflowCount": 0
+          },
+          "m7": {
+            "englishResidueWords": 3,
+            "englishResidueRatePct": 0.05,
+            "functionWordResidueCount": 0,
+            "showcaseFunctionWordResidueCount": 0,
+            "gibberishRepetitionCount": 0,
+            "truncatedBlockCount": 0,
+            "fusedFootnoteCount": 0,
+            "rubyTermCount": 153,
+            "showcaseRubyTermCount": 60,
+            "showcasePageCount": 5,
+            "rubyVisibleCount": 9,
+            "rubyTopClipCount": 0,
+            "rubyProofAudited": true,
+            "sampleEnglishResidues": [
+              "transformers",
+              "transformer",
+              "texas"
+            ],
+            "sampleDefects": [],
+            "gates": {
+              "englishResiduePassed": true,
+              "functionWordPassed": true,
+              "gibberishPassed": true,
+              "truncationPassed": true,
+              "fusedFootnotePassed": true,
+              "rubyCoveragePassed": true,
+              "rubyTopClipPassed": true,
+              "allPassed": true
+            }
+          }
+        },
+        "passed": true
+      }
+    ]
+  }
+}

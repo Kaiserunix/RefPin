@@ -1,0 +1,33 @@
+[package]
+name = "refpin-backend"
+version = "0.2.1"
+edition = "2021"
+description = "Isolated Rust backend boundary for RefPin Desktop (storage, credentials, sync, cache, and pluggable layout parsers)."
+
+[features]
+default = []
+onnx-runtime = ["dep:ort"]
+
+[dependencies]
+flate2 = "1"
+aes-gcm = "0.10"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
+ort = { version = "2.0.0-rc.9", optional = true, default-features = false, features = ["load-dynamic"] }
+pbkdf2 = { version = "0.12", features = ["hmac", "simple"] }
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "socks", "system-proxy"] }
+hyper-util = { version = "0.1", features = ["client-proxy-system"] }
+hmac = "0.12"
+time = { version = "0.3", features = ["formatting", "macros"] }
+tempfile = "3"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+url = "2"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
